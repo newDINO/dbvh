@@ -229,7 +229,16 @@ impl<B: BoundingVolume, D> Bvh<B, D> {
 
     /// Update the bounding volume of the leaf at `index`
     /// by removing the leaf first then insert it with the new bounding volume.
+    ///
+    /// Panics when node is not a leaf.
     pub fn update_leaf(&mut self, index: NodeIndex, bounding_volume: B) {
+        if index == self.root_index {
+            let node = self.nodes.get_mut(index.0).unwrap();
+            assert!(node.ty.is_leaf());
+            node.bounding_volume = bounding_volume;
+            return;
+        }
+
         let node = self.remove_leaf(index).unwrap();
         let NodeType::Leaf(user_data) = node.ty else {
             unreachable!("Node is not leaf")
@@ -711,8 +720,7 @@ impl<B: BoundingVolume, D> Bvh<B, D> {
 
         if index == self.root_index() {
             self.root_index = NodeIndex::NULL;
-            self.nodes.remove(index.0);
-            return None;
+            return self.nodes.remove(index.0);
         }
 
         let parent_index = node.parent_index;

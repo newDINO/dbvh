@@ -14,6 +14,25 @@ use aabb::Aabb;
 use rand_vec3::rand_vec3;
 
 #[test]
+fn update_single() {
+    let mut bvh: EnlargedBvh<Aabb, ()> = EnlargedBvh::new(0.1);
+    let node_index = bvh.insert_leaf(
+        Aabb {
+            min: na::Vector3::zeros(),
+            max: na::Vector3::repeat(1.0),
+        },
+        (),
+    );
+    bvh.update_leaf(
+        node_index,
+        Aabb {
+            min: na::Vector3::repeat(1.0),
+            max: na::Vector3::repeat(2.0),
+        },
+    );
+}
+
+#[test]
 fn update() {
     let mut bvh: EnlargedBvh<Aabb, usize> = EnlargedBvh::new(0.1);
 
