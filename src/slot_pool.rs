@@ -71,6 +71,12 @@ impl<T> SlotPool<T> {
         }
     }
 
+    /// Allocate an empty slot and return its handle.
+    ///
+    /// The returned handle is not tracked by the free list while empty. The
+    /// caller must fill it with [`Self::insert_at`] (or otherwise keep and
+    /// reuse the handle); dropping the handle leaves the slot permanently
+    /// unusable, which is a memory leak.
     #[inline]
     pub fn allocate_slot(&mut self) -> SlotPoolHandle {
         if let Some(free) = self.frees.pop() {
@@ -83,6 +89,8 @@ impl<T> SlotPool<T> {
         }
     }
 
+    /// Fill an empty slot previously obtained from [`Self::allocate_slot`] or
+    /// [`Self::take`].
     #[inline]
     pub fn insert_at(&mut self, value: T, handle: SlotPoolHandle) -> Result<(), T> {
         if let Some(slot) = self.slots.get_mut(handle.as_usize()) {
@@ -129,18 +137,24 @@ impl<T> SlotPool<T> {
     //     }
     // }
 
+    /// Take the value out of the slot without returning the handle to the free
+    /// list.
+    ///
+    /// The slot becomes empty and is only usable again by passing the same
+    /// handle to [`Self::insert_at`]. If the handle is discarded instead, the
+    /// slot is leaked permanently; use [`Self::remove`] if the slot should be
+    /// recyclable.
+    #[inline]
+    pub fn take(&mut self, handle: SlotPoolHandle) -> Option<T> {
+        self.slots.get_mut(handle.as_usize())?.take()
+    }
+
+    /// Remove the value from the slot and return the handle to the free list.
     #[inline]
     pub fn remove(&mut self, handle: SlotPoolHandle) -> Option<T> {
-        if let Some(slot) = self.slots.get_mut(handle.as_usize()) {
-            if let Some(value) = slot.take() {
-                self.frees.push(handle);
-                Some(value)
-            } else {
-                None
-            }
-        } else {
-            None
-        }
+        let value = self.take(handle)?;
+        self.frees.push(handle);
+        Some(value)
     }
 
     #[inline]

@@ -239,7 +239,9 @@ impl<B: BoundingVolume, D> Bvh<B, D> {
             return;
         }
 
-        let node = self.remove_leaf(index).unwrap();
+        // Take the leaf out without putting its handle into the free list, so
+        // that `insert_leaf_at` can reuse the same leaf slot.
+        let node = self.remove_leaf_inner(index, false).unwrap();
         let NodeType::Leaf(user_data) = node.ty else {
             unreachable!("Node is not leaf")
         };
@@ -712,6 +714,20 @@ impl<B: BoundingVolume, D> Bvh<B, D> {
     /// Panics if the node at `index` is not a leaf.
     /// This is probably due to removing an already removed leaf where its slot is occupied by an internal node.
     pub fn remove_leaf(&mut self, index: NodeIndex) -> Option<Node<B, D>> {
+        self.remove_leaf_inner(index, true)
+    }
+
+    /// Remove the leaf node at `index`.
+    ///
+    /// When `free_leaf_slot` is false, the leaf value is returned but its slot
+    /// is only emptied with `SlotPool::take`, not added to the free list. The
+    /// caller must immediately refill that slot (as `update_leaf` does with
+    /// `insert_leaf_at`), otherwise it leaks.
+    fn remove_leaf_inner(
+        &mut self,
+        index: NodeIndex,
+        free_leaf_slot: bool,
+    ) -> Option<Node<B, D>> {
         let node = self.nodes.get(index.0)?;
 
         if node.ty.is_internal() {
@@ -720,7 +736,11 @@ impl<B: BoundingVolume, D> Bvh<B, D> {
 
         if index == self.root_index() {
             self.root_index = NodeIndex::NULL;
-            return self.nodes.remove(index.0);
+            return if free_leaf_slot {
+                self.nodes.remove(index.0)
+            } else {
+                self.nodes.take(index.0)
+            };
         }
 
         let parent_index = node.parent_index;
@@ -737,7 +757,7 @@ impl<B: BoundingVolume, D> Bvh<B, D> {
             unreachable!()
         };
 
-        let new_parent_index = if node.parent_index == self.root_index() {
+        let new_parent_index = if parent_index == self.root_index() {
             self.root_index = sibling_index;
             NodeIndex::NULL
         } else {
@@ -760,7 +780,11 @@ impl<B: BoundingVolume, D> Bvh<B, D> {
         self.nodes[sibling_index.0].parent_index = new_parent_index;
 
         // Must remove node first, then remove parent.
-        let node = self.nodes.remove(index.0);
+        let node = if free_leaf_slot {
+            self.nodes.remove(index.0)
+        } else {
+            self.nodes.take(index.0)
+        };
         self.nodes.remove(parent_index.0);
         node
     }

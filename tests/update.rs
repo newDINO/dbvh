@@ -33,6 +33,69 @@ fn update_single() {
 }
 
 #[test]
+fn update_then_insert_reuses_no_occupied_slot() {
+    let mut bvh: EnlargedBvh<Aabb, usize> = EnlargedBvh::new(0.1);
+    let mut leaves = Vec::new();
+
+    for i in 0..16 {
+        let min = na::Vector3::new(i as f32 * 2.0, 0.0, 0.0);
+        let aabb = Aabb {
+            min,
+            max: min + na::Vector3::repeat(1.0),
+        };
+        let index = bvh.insert_leaf(aabb, i);
+        leaves.push((aabb, index, i));
+    }
+
+    // Move every leaf far enough to force EnlargedBvh to reinsert it.
+    for step in 0..4 {
+        for (i, (aabb, index, _)) in leaves.iter_mut().enumerate() {
+            let offset = na::Vector3::new(step as f32 * 3.0 + 0.5, i as f32, 0.0);
+            aabb.min += offset;
+            aabb.max += offset;
+            bvh.update_leaf(*index, *aabb);
+        }
+
+        // Inserting afterwards must not reuse a slot that is still occupied.
+        let min = na::Vector3::new(100.0 + step as f32, 0.0, 0.0);
+        let aabb = Aabb {
+            min,
+            max: min + na::Vector3::repeat(1.0),
+        };
+        let id = 100 + step;
+        let index = bvh.insert_leaf(aabb, id);
+        leaves.push((aabb, index, id));
+    }
+
+    // Remove some leaves, then insert again to exercise the shared free list.
+    for _ in 0..8 {
+        let (_, index, _) = leaves.pop().unwrap();
+        bvh.remove_leaf(index);
+    }
+    for i in 0..8 {
+        let min = na::Vector3::new(-100.0 - i as f32, 0.0, 0.0);
+        let aabb = Aabb {
+            min,
+            max: min + na::Vector3::repeat(1.0),
+        };
+        let id = 200 + i;
+        let index = bvh.insert_leaf(aabb, id);
+        leaves.push((aabb, index, id));
+    }
+
+    let query = Aabb {
+        min: na::Vector3::repeat(-200.0),
+        max: na::Vector3::repeat(200.0),
+    };
+    let mut found = HashSet::new();
+    bvh.query_intersection(query, |id| {
+        found.insert(*id);
+    });
+    let expected: HashSet<usize> = leaves.iter().map(|(_, _, id)| *id).collect();
+    assert_eq!(found, expected);
+}
+
+#[test]
 fn update() {
     let mut bvh: EnlargedBvh<Aabb, usize> = EnlargedBvh::new(0.1);
 
