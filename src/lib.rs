@@ -723,11 +723,7 @@ impl<B: BoundingVolume, D> Bvh<B, D> {
     /// is only emptied with `SlotPool::take`, not added to the free list. The
     /// caller must immediately refill that slot (as `update_leaf` does with
     /// `insert_leaf_at`), otherwise it leaks.
-    fn remove_leaf_inner(
-        &mut self,
-        index: NodeIndex,
-        free_leaf_slot: bool,
-    ) -> Option<Node<B, D>> {
+    fn remove_leaf_inner(&mut self, index: NodeIndex, free_leaf_slot: bool) -> Option<Node<B, D>> {
         let node = self.nodes.get(index.0)?;
 
         if node.ty.is_internal() {
